@@ -1,0 +1,16 @@
+PACOTE PREPARADO: River Tech PDV Windows Atualizador 0.1.1
+
+VALIDADO NESTA ETAPA:
+- ZIP original íntegro.
+- Estrutura do aplicativo e scripts Inno Setup inspecionados.
+- Pastas PDV e assets recuperadas do publish fornecido e incluídas como conteúdo local do projeto.
+- Projeto ajustado para não depender das pastas externas ausentes.
+- Atualizador separado configurado para o repositório river-tech-pdv-windows.
+- Versão 0.1.1 e identidade de instalação existentes preservadas.
+- Instalação configurada para fechar o processo RiverTech.PDV antes de substituir arquivos.
+
+PENDENTE NO WINDOWS:
+- dotnet publish do PDV e do atualizador.
+- Compilação do Inno Setup.
+- Teste real da instalação 0.1.1.
+- Teste real de release, download, SHA-256, atualização imediata e agendada.
