@@ -20,6 +20,9 @@ internal static class UpdateManager
     private static string PendingFile => Path.Combine(UpdateFolder, "pending-update.json");
     private static string UpdaterPath => Path.Combine(AppContext.BaseDirectory, "Updater", "RiverTech.Updater.exe");
 
+   private static string StagedUpdaterPath =>
+    Path.Combine(UpdateFolder, "RiverTech.Updater.exe");
+
     private static HttpClient CreateHttpClient()
     {
         var client = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
@@ -84,7 +87,17 @@ internal static class UpdateManager
                 if (!actualHash.Equals(expectedHash, StringComparison.OrdinalIgnoreCase))
                     throw new InvalidDataException("A verificação de integridade falhou. O instalador foi rejeitado e não será executado.");
 
-                if (!File.Exists(UpdaterPath)) throw new FileNotFoundException("O componente atualizador não foi encontrado. Reinstale o River Tech PDV 0.1.1.", UpdaterPath);
+                if (!File.Exists(UpdaterPath))
+    throw new FileNotFoundException(
+        "O componente atualizador não foi encontrado. Reinstale o River Tech PDV.",
+        UpdaterPath);
+
+Directory.CreateDirectory(UpdateFolder);
+
+// Executa uma cópia fora da pasta de instalação.
+// Assim, o instalador poderá substituir o atualizador original.
+File.Copy(UpdaterPath, StagedUpdaterPath, true);
+
                 var pending = new PendingUpdate
                 {
                     Version = versionText,
@@ -96,18 +109,33 @@ internal static class UpdateManager
                 await File.WriteAllTextAsync(PendingFile, JsonSerializer.Serialize(pending, JsonOptions));
 
                 if (dialog.Choice == UpdateChoice.Schedule)
-                {
-                    CreateScheduledTask(dialog.ScheduledAt);
-                    MessageBox.Show(owner,
-                        $"Atualização {versionText} agendada para {dialog.ScheduledAt:dd/MM/yyyy 'às' HH:mm}.\n\nO atualizador aguardará o PDV ser fechado. Se o computador estiver desligado, tentará novamente quando o usuário entrar no Windows após o horário agendado.",
-                        "Atualização agendada", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                }
-                else
-                {
-                    DeleteScheduledTask();
-                    Process.Start(new ProcessStartInfo(UpdaterPath, "--apply-pending") { UseShellExecute = true });
-                    owner.BeginInvoke(new Action(owner.Close));
-                }
+{
+    CreateScheduledTask(dialog.ScheduledAt);
+
+    MessageBox.Show(owner,
+        $"Atualização {versionText} agendada para {dialog.ScheduledAt:dd/MM/yyyy 'às' HH:mm}.\n\n" +
+        "O atualizador aguardará o fechamento do PDV. " +
+        "Se o computador estiver desligado, tentará novamente quando o usuário entrar no Windows após o horário agendado.",
+        "Atualização agendada",
+        MessageBoxButtons.OK,
+        MessageBoxIcon.Information);
+}
+else
+{
+    // Registra uma tarefa de recuperação também para atualização imediata.
+    CreateScheduledTask(DateTime.Now.AddMinutes(1));
+
+    Process.Start(new ProcessStartInfo(
+        StagedUpdaterPath,
+        "--apply-pending")
+    {
+        UseShellExecute = true,
+        WorkingDirectory = UpdateFolder
+    });
+
+    owner.BeginInvoke(new Action(owner.Close));
+}
+
             }
             finally { if (!owner.IsDisposed) owner.Cursor = Cursors.Default; }
         }
@@ -148,7 +176,13 @@ internal static class UpdateManager
     private static void CreateScheduledTask(DateTime scheduledAt)
     {
         var sid = WindowsIdentity.GetCurrent().User?.Value ?? throw new InvalidOperationException("Não foi possível identificar o usuário atual do Windows.");
-        var updater = UpdaterPath;
+        var updater = StagedUpdaterPath;
+
+if (!File.Exists(updater))
+    throw new FileNotFoundException(
+        "A cópia temporária do atualizador não foi encontrada.",
+        updater);
+
         var localSchedule = DateTime.SpecifyKind(scheduledAt, DateTimeKind.Local);
         var start = localSchedule.ToString("yyyy-MM-dd'T'HH:mm:ss");
         XNamespace ns = "http://schemas.microsoft.com/windows/2004/02/mit/task";
