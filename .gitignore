@@ -1,0 +1,11 @@
+
+updater-publish/
+
+
+updater-publish/
+
+bin/
+obj/
+publish/
+updater-publish/
+installer/*.exe
